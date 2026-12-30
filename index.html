@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuaraTeks — Transkripsi Audio ke Teks</title>
+  <meta name="description" content="Aplikasi web transkripsi audio ke teks modern yang mendukung unggah file, rekaman mikrofon, dan dikte langsung di browser." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 16v0m4-5v10m4-13v16m4-11v6m4-3v0' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        const saved = localStorage.getItem('suarateks_theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (_) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- Banner peringatan jika dibuka lewat file:// -->
+  <div id="protocolBanner" class="protocol-banner hidden" role="alert">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/>
+      <line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+    <span>
+      Halaman dibuka lewat <code>file://</code>. Agar Whisper AI lokal, mikrofon, dan cache model berjalan normal, jalankan <strong>jalankan.bat</strong> di folder proyek lalu buka lewat <code>http://localhost</code>.
+    </span>
+    <button type="button" id="dismissProtocolBanner" class="icon-btn icon-btn--xs" aria-label="Tutup peringatan">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+
+  <!-- Header -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <a href="#top" class="brand" aria-label="SuaraTeks Beranda">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="4" y1="10" x2="4" y2="14"/>
+            <line x1="8" y1="6" x2="8" y2="18"/>
+            <line x1="12" y1="3" x2="12" y2="21"/>
+            <line x1="16" y1="7" x2="16" y2="17"/>
+            <line x1="20" y1="10" x2="20" y2="14"/>
+          </svg>
+        </span>
+        <span class="brand__name">SuaraTeks</span>
+      </a>
+      <span id="privacyBadge" class="badge badge--privacy" title="Audio diproses langsung di perangkat Anda tanpa diunggah ke server">
+        <span class="badge__dot" aria-hidden="true"></span>
+        <span id="privacyBadgeText">Lokal &amp; Privat</span>
+      </span>
+    </div>
+
+    <nav class="mode-switch" role="tablist" aria-label="Mode input audio">
+      <button type="button" role="tab" aria-selected="true" class="mode-switch__btn is-active" data-mode="upload" id="tabUpload">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span>Unggah File</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="mode-switch__btn" data-mode="record" id="tabRecord">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <span>Rekam Audio</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="mode-switch__btn" data-mode="live" id="tabLive">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="2"/>
+          <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+        </svg>
+        <span>Dikte Langsung</span>
+      </button>
+    </nav>
+
+    <div class="topbar__right">
+      <button type="button" id="openShareBtn" class="ghost-btn" title="Bagikan link web ke orang lain">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="2" y1="12" x2="22" y2="12"/>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+        <span class="hide-sm">Bagikan Online</span>
+        <span id="onlineDot" class="ready-dot hidden" aria-hidden="true"></span>
+      </button>
+      <button type="button" id="openHistoryBtn" class="ghost-btn" title="Riwayat transkrip tersimpan">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 3v5h5"/>
+          <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/>
+          <path d="M12 7v5l4 2"/>
+        </svg>
+        <span class="hide-sm">Riwayat</span>
+        <span id="historyCount" class="counter-pill hidden">0</span>
+      </button>
+      <button type="button" id="openShortcutsBtn" class="icon-btn" title="Pintasan keyboard (?)" aria-label="Pintasan keyboard">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>
+        </svg>
+      </button>
+      <button type="button" id="themeToggleBtn" class="icon-btn" title="Ubah tema terang/gelap" aria-label="Ubah tema">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace" id="top">
+    <!-- Left Rail: Input & Settings -->
+    <aside class="rail">
+      <!-- PANEL 1: UPLOAD FILE -->
+      <section class="panel" id="panelUpload" role="tabpanel" aria-labelledby="tabUpload">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file audio ke sini">
+          <input type="file" id="fileInput" accept="audio/*,video/mp4,video/webm,video/ogg,.mp3,.wav,.m4a,.ogg,.flac,.webm,.aac,.opus,.mp4" hidden />
+          <div class="dropzone__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"/>
+              <circle cx="6" cy="18" r="3"/>
+              <circle cx="18" cy="16" r="3"/>
+            </svg>
+          </div>
+          <p class="dropzone__title">Seret &amp; lepas file audio di sini</p>
+          <p class="dropzone__sub">atau <span class="link-accent">pilih file dari komputer</span></p>
+          <p class="dropzone__formats">MP3 · WAV · M4A · OGG · FLAC · WEBM · MP4</p>
+        </div>
+        <div class="sample-row">
+          <button type="button" id="loadSampleBtn" class="text-btn">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <span>Coba audio contoh (EN, 11 dtk)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- PANEL 2: RECORD AUDIO -->
+      <section class="panel hidden" id="panelRecord" role="tabpanel" aria-labelledby="tabRecord">
+        <div class="recorder">
+          <div class="recorder__canvas-wrap">
+            <canvas id="recordCanvas" width="360" height="88" aria-label="Visualisasi gelombang mikrofon"></canvas>
+            <div class="recorder__overlay" id="recordOverlay">
+              <span class="recorder__hint">Tekan tombol untuk mulai merekam suara</span>
+            </div>
+          </div>
+
+          <div class="recorder__meta">
+            <span class="rec-indicator" id="recIndicator">
+              <span class="rec-indicator__dot"></span>
+              <span id="recStatusLabel">Siap merekam</span>
+            </span>
+            <span class="mono recorder__timer" id="recordTimer">00:00</span>
+          </div>
+
+          <div class="recorder__controls">
+            <button type="button" id="recordStartBtn" class="btn btn--record">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
+              <span>Mulai Rekam</span>
+            </button>
+            <button type="button" id="recordPauseBtn" class="btn btn--secondary hidden">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              <span id="recordPauseLabel">Jeda</span>
+            </button>
+            <button type="button" id="recordStopBtn" class="btn btn--danger hidden">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+              <span>Selesai</span>
+            </button>
+          </div>
+          <p class="field-hint">Rekaman disimpan sebagai audio dan bisa diputar ulang sebelum ditranskripsi dengan Whisper AI lengkap beserta timestamp.</p>
+        </div>
+      </section>
+
+      <!-- PANEL 3: LIVE DICTATION (WEB SPEECH API) -->
+      <section class="panel hidden" id="panelLive" role="tabpanel" aria-labelledby="tabLive">
+        <div class="live-box">
+          <div class="live-box__head">
+            <div>
+              <h2 class="section-title">Dikte Real-Time</h2>
+              <p class="field-hint">Transkripsi instan tanpa unduh model AI (Web Speech API).</p>
+            </div>
+            <span class="rec-indicator" id="liveIndicator">
+              <span class="rec-indicator__dot"></span>
+              <span id="liveStatusText">Nonaktif</span>
+            </span>
+          </div>
+
+          <div id="liveUnsupported" class="notice notice--warn hidden">
+            Browser ini tidak mendukung Web Speech API. Gunakan <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong>, atau pakai tab <strong>Rekam Audio</strong> (Whisper AI).
+          </div>
+
+          <label class="field">
+            <span class="field__label">Bahasa Dikte</span>
+            <select id="liveLangSelect" class="select">
+              <option value="id-ID" selected>Bahasa Indonesia (id-ID)</option>
+              <option value="en-US">English - US (en-US)</option>
+              <option value="en-GB">English - UK (en-GB)</option>
+              <option value="jv-ID">Basa Jawa (jv-ID)</option>
+              <option value="su-ID">Basa Sunda (su-ID)</option>
+              <option value="ms-MY">Bahasa Melayu (ms-MY)</option>
+              <option value="ar-SA">العربية (ar-SA)</option>
+              <option value="ja-JP">日本語 (ja-JP)</option>
+              <option value="ko-KR">한국어 (ko-KR)</option>
+              <option value="zh-CN">中文 (zh-CN)</option>
+              <option value="es-ES">Español (es-ES)</option>
+              <option value="fr-FR">Français (fr-FR)</option>
+              <option value="de-DE">Deutsch (de-DE)</option>
+            </select>
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="liveAutoPunctuate" checked />
+            <span>Kapitalisasi otomatis awal kalimat</span>
+          </label>
+
+          <div class="live-interim" id="liveInterimBox" aria-live="polite">
+            <span class="live-interim__label">Pratinjau ucapan</span>
+            <p id="liveInterimText" class="live-interim__text">Klik "Mulai Dikte" lalu bicaralah ke mikrofon…</p>
+          </div>
+
+          <div class="live-box__actions">
+            <button type="button" id="liveToggleBtn" class="btn btn--primary btn--block">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+              </svg>
+              <span id="liveToggleLabel">Mulai Dikte Langsung</span>
+            </button>
+          </div>
+          <p class="field-hint">Catatan: Web Speech API di Chrome/Edge memproses audio lewat layanan pengenalan suara browser. Untuk privasi 100% offline, gunakan tab <strong>Rekam Audio</strong>.</p>
+        </div>
+      </section>
+
+      <!-- AUDIO PLAYER & WAVEFORM (Shared for Upload & Record) -->
+      <section class="panel audio-card hidden" id="audioCard" aria-label="Pemutar audio">
+        <div class="audio-card__head">
+          <div class="audio-card__info">
+            <p class="audio-card__name" id="audioFileName">audio.mp3</p>
+            <p class="audio-card__meta mono" id="audioFileMeta">00:00 · 0 MB</p>
+          </div>
+          <button type="button" id="clearAudioBtn" class="icon-btn icon-btn--xs" title="Hapus audio" aria-label="Hapus audio">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="waveform-wrap" id="waveformWrap" title="Klik untuk melompat ke posisi waktu">
+          <canvas id="waveformCanvas" width="360" height="72"></canvas>
+          <div class="waveform-playhead" id="waveformPlayhead"></div>
+        </div>
+
+        <div id="waveformChapterWrap" class="waveform-chapters hidden" aria-label="Peta bab audio">
+          <div id="waveformChapterBar" class="chapter-strip"></div>
+          <p id="activeChapterNow" class="active-chapter-label"></p>
+        </div>
+
+        <audio id="audioElement" preload="metadata"></audio>
+
+        <div class="player-controls">
+          <div class="player-controls__left">
+            <button type="button" id="seekBackBtn" class="icon-btn icon-btn--xs" title="Mundur 5 detik (←)" aria-label="Mundur 5 detik">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+            </button>
+            <button type="button" id="playPauseBtn" class="play-btn" title="Putar / Jeda (Spasi)" aria-label="Putar atau jeda audio">
+              <svg class="icon-play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <svg class="icon-pause hidden" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" id="seekFwdBtn" class="icon-btn icon-btn--xs" title="Maju 5 detik (→)" aria-label="Maju 5 detik">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+            </button>
+            <span class="mono player-time"><span id="currentTimeLabel">00:00</span> / <span id="durationLabel">00:00</span></span>
+          </div>
+          <select id="speedSelect" class="select select--compact mono" aria-label="Kecepatan putar">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2.0x</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- TRANSCRIPTION ENGINE & SETTINGS -->
+      <section class="panel" id="enginePanel" aria-label="Pengaturan transkripsi">
+        <div class="panel__head">
+          <h2 class="section-title">Pengaturan Transkripsi</h2>
+          <span id="gpuStatusPill" class="mini-pill">Mengecek…</span>
+        </div>
+
+        <label class="field">
+          <span class="field__label">Mesin AI</span>
+          <select id="engineSelect" class="select">
+            <option value="gemini" selected>Google Gemini AI (Transkrip + Pelacak Isi Pintar)</option>
+            <option value="local">Whisper Lokal (Browser — Gratis Tanpa API Key)</option>
+            <option value="api">API Lainnya (Groq / OpenAI Whisper)</option>
+          </select>
+        </label>
+
+        <!-- Google Gemini AI Settings -->
+        <div id="geminiSettings" class="settings-group">
+          <label class="field">
+            <span class="field__label">Kelas Model Gemini</span>
+            <select id="geminiTierSelect" class="select">
+              <option value="flagship" selected>Flagship / Penalaran Tinggi (Setara Helium / Pro)</option>
+              <option value="fast">Cepat &amp; Hemat Kuota (Gemini Flash)</option>
+              <option value="custom">Pilih / Ketik Kode Model Spesifik…</option>
+            </select>
+          </label>
+
+          <label class="field hidden" id="geminiCustomModelField">
+            <span class="field__label">Kode Model Gemini</span>
+            <input
+              type="text"
+              id="geminiCustomModelInput"
+              list="geminiModelDatalist"
+              class="input mono"
+              value="gemini-2.5-pro"
+              placeholder="Contoh: gemini-2.5-pro"
+            />
+            <datalist id="geminiModelDatalist">
+              <option value="gemini-2.5-pro"></option>
+              <option value="gemini-2.5-flash"></option>
+              <option value="gemini-3.5-flash"></option>
+              <option value="gemini-3.5-transcribe"></option>
+            </datalist>
+          </label>
+
+          <div class="field-grid">
+            <label class="field">
+              <span class="field__label">Bahasa Audio</span>
+              <select id="geminiLanguageSelect" class="select">
+                <option value="auto">Deteksi Otomatis</option>
+                <option value="Bahasa Indonesia" selected>Bahasa Indonesia</option>
+                <option value="English">English</option>
+                <option value="Bahasa Melayu">Bahasa Melayu</option>
+                <option value="Bahasa Jawa">Jawa</option>
+                <option value="Bahasa Sunda">Sunda</option>
+                <option value="Arabic">Arab</option>
+                <option value="Mandarin Chinese">Mandarin</option>
+                <option value="Japanese">Jepang</option>
+                <option value="Korean">Korea</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Tugas</span>
+              <select id="geminiTaskSelect" class="select">
+                <option value="transcribe" selected>Transkrip Asli</option>
+                <option value="translate">Terjemah → EN</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span class="field__label">API Key Google Gemini <span class="label-note">(disimpan di browsermu)</span></span>
+            <div class="input-with-btn">
+              <input
+                type="password"
+                id="geminiKeyInput"
+                class="input mono"
+                autocomplete="off"
+                placeholder="Tempel kode AIzaSy... di sini"
+              />
+              <button type="button" id="toggleGeminiKeyBtn" class="icon-btn icon-btn--xs" title="Lihat / sembunyikan kode" aria-label="Tampilkan Gemini API Key">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button type="button" id="verifyGeminiKeyBtn" class="btn btn--secondary btn--sm">Cek Key</button>
+            </div>
+            <span id="geminiKeyStatus" class="key-status hidden"></span>
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="geminiDeepTrackCheck" checked />
+            <span>Buat peta bab waktu, ringkasan, poin penting &amp; deteksi pembicara otomatis</span>
+          </label>
+
+          <details class="help-box">
+            <summary>Belum punya API Key Google Gemini? (Gratis, 30 detik)</summary>
+            <ol class="help-box__steps">
+              <li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> lalu login akun Google.</li>
+              <li>Klik tombol biru <strong>Create API key</strong>.</li>
+              <li>Salin kode yang diawali <code>AIza...</code> lalu tempel di kotak atas dan klik <strong>Cek Key</strong>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <!-- Local Whisper Settings -->
+        <div id="localSettings" class="settings-group hidden">
+          <label class="field">
+            <span class="field__label">Model Whisper</span>
+            <select id="modelSelect" class="select">
+              <option value="onnx-community/whisper-tiny" selected>Tiny (~39 MB) — Terkecil &amp; tercepat (disarankan)</option>
+              <option value="onnx-community/whisper-base">Base (~73 MB) — Lebih akurat</option>
+              <option value="onnx-community/whisper-small">Small (~238 MB) — Paling akurat</option>
+            </select>
+          </label>
+          <div class="field-grid">
+            <label class="field">
+              <span class="field__label">Bahasa Audio</span>
+              <select id="languageSelect" class="select">
+                <option value="auto">Deteksi Otomatis</option>
+                <option value="indonesian" selected>Bahasa Indonesia</option>
+                <option value="english">English</option>
+                <option value="malay">Bahasa Melayu</option>
+                <option value="javanese">Jawa</option>
+                <option value="sundanese">Sunda</option>
+                <option value="arabic">Arab</option>
+                <option value="chinese">Mandarin</option>
+                <option value="japanese">Jepang</option>
+                <option value="korean">Korea</option>
+                <option value="spanish">Spanyol</option>
+                <option value="french">Prancis</option>
+                <option value="german">Jerman</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Tugas</span>
+              <select id="taskSelect" class="select">
+                <option value="transcribe" selected>Transkrip Asli</option>
+                <option value="translate">Terjemah → EN</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">Akselerasi Perangkat</span>
+            <select id="deviceSelect" class="select">
+              <option value="wasm" selected>CPU / Hemat Kuota (Unduhan terkecil)</option>
+              <option value="auto">Otomatis (GPU jika tersedia, ~2× lebih besar)</option>
+              <option value="webgpu">WebGPU / GPU (Lebih cepat, unduhan lebih besar)</option>
+            </select>
+          </label>
+          <p class="field-hint">Otak AI diunduh <strong>sekali saja</strong> (bukan ukuran rekamanmu) lalu disimpan di browser. Untuk tanpa unduh sama sekali, pakai tab <strong>Dikte Langsung</strong>.</p>
+        </div>
+
+        <!-- External OpenAI / Groq API Settings -->
+        <div id="apiSettings" class="settings-group hidden">
+          <label class="field">
+            <span class="field__label">Penyedia Preset</span>
+            <select id="apiPresetSelect" class="select">
+              <option value="groq" selected>Groq (Sangat cepat — whisper-large-v3-turbo)</option>
+              <option value="openai">OpenAI (whisper-1)</option>
+              <option value="custom">Endpoint Kustom (OpenAI-compatible)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">URL Endpoint</span>
+            <input type="url" id="apiEndpointInput" class="input mono" value="https://api.groq.com/openai/v1/audio/transcriptions" placeholder="https://.../v1/audio/transcriptions" />
+          </label>
+          <div class="field-grid">
+            <label class="field">
+              <span class="field__label">Nama Model</span>
+              <input type="text" id="apiModelInput" class="input mono" value="whisper-large-v3-turbo" />
+            </label>
+            <label class="field">
+              <span class="field__label">Bahasa (ISO)</span>
+              <select id="apiLangSelect" class="select">
+                <option value="">Otomatis</option>
+                <option value="id" selected>id (Indonesia)</option>
+                <option value="en">en (English)</option>
+                <option value="ms">ms (Melayu)</option>
+                <option value="jv">jv (Jawa)</option>
+                <option value="ar">ar (Arab)</option>
+                <option value="zh">zh (Mandarin)</option>
+                <option value="ja">ja (Jepang)</option>
+                <option value="ko">ko (Korea)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">API Key <span class="label-note">(disimpan lokal di browser)</span></span>
+            <div class="input-with-btn">
+              <input type="password" id="apiKeyInput" class="input mono" autocomplete="off" placeholder="gsk_... atau sk-..." />
+              <button type="button" id="toggleApiKeyBtn" class="icon-btn icon-btn--xs" aria-label="Tampilkan API Key">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </label>
+          <p class="field-hint">Audio dikirim langsung dari browser Anda ke endpoint API yang dipilih (maks. 25 MB untuk standar Groq/OpenAI).</p>
+        </div>
+
+        <!-- Primary CTA -->
+        <div class="action-stack">
+          <button type="button" id="transcribeBtn" class="btn btn--primary btn--block" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+              <path d="M2 17l10 5 10-5"/>
+              <path d="M2 12l10 5 10-5"/>
+            </svg>
+            <span id="transcribeBtnLabel">Mulai Transkripsi</span>
+          </button>
+          <button type="button" id="cancelBtn" class="btn btn--secondary btn--block hidden">
+            Batalkan Proses
+          </button>
+        </div>
+
+        <!-- Progress Card -->
+        <div id="progressCard" class="progress-card hidden" role="status" aria-live="polite">
+          <div class="progress-card__top">
+            <span id="progressStage" class="progress-card__stage">Menyiapkan model…</span>
+            <span id="progressPct" class="mono progress-card__pct">0%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-bar__fill" id="progressBarFill"></div>
+          </div>
+          <div class="progress-card__bottom">
+            <span id="progressDetail" class="progress-card__detail">Menunggu…</span>
+            <span id="progressElapsed" class="mono progress-card__elapsed">00:00</span>
+          </div>
+          <p id="streamPreview" class="stream-preview hidden"></p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Main Pane: Transcript Studio -->
+    <section class="studio" aria-label="Editor hasil transkrip">
+      <div class="studio__header">
+        <div class="studio__title-wrap">
+          <input
+            type="text"
+            id="transcriptTitle"
+            class="title-input"
+            value="Transkrip Baru"
+            aria-label="Judul transkrip"
+            spellcheck="false"
+          />
+          <span id="saveState" class="save-state"></span>
+        </div>
+
+        <div class="studio__toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="searchInput" placeholder="Cari di transkrip…" aria-label="Cari di transkrip" />
+            <span id="searchCount" class="search-count mono hidden">0</span>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Tampilan transkrip">
+            <button type="button" id="viewTrackerBtn" class="segmented__btn" data-view="tracker">
+              <span>Lacak Isi</span>
+              <span id="trackerReadyDot" class="ready-dot hidden" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="viewSegmentsBtn" class="segmented__btn is-active" data-view="segments">Segmen</button>
+            <button type="button" id="viewParagraphBtn" class="segmented__btn" data-view="paragraph">Paragraf</button>
+          </div>
+
+          <button type="button" id="autoFollowBtn" class="ghost-btn is-active-toggle" title="Sorot & ikuti kalimat yang sedang diucapkan saat audio diputar" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+            </svg>
+            <span class="hide-sm">Ikuti</span>
+          </button>
+
+          <button type="button" id="copyBtn" class="ghost-btn" title="Salin teks transkrip" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span>Salin</span>
+          </button>
+
+          <button type="button" id="exportDocxBtn" class="btn btn--primary btn--sm" title="Unduh dokumen Microsoft Word dalam bentuk tabel rapi" disabled>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="16" y2="17"/>
+            </svg>
+            <span>Word (.DOCX)</span>
+          </button>
+
+          <div class="dropdown" id="exportDropdown">
+            <button type="button" id="exportToggleBtn" class="btn btn--secondary btn--sm" aria-haspopup="menu" aria-expanded="false" disabled>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Lainnya</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="dropdown__menu hidden" id="exportMenu" role="menu">
+              <button type="button" role="menuitem" data-export="docx">
+                <span>Unduh Word Tabel (.DOCX)</span>
+                <span class="menu-hint">Ms Word</span>
+              </button>
+              <button type="button" role="menuitem" data-export="report">
+                <span>Unduh Laporan Isi (.MD)</span>
+                <span class="menu-hint">Lengkap</span>
+              </button>
+              <button type="button" role="menuitem" data-export="copy-ts">
+                <span>Salin dengan Timestamp</span>
+                <span class="menu-hint">Teks</span>
+              </button>
+              <div class="dropdown__divider"></div>
+              <button type="button" role="menuitem" data-export="txt">
+                <span>Unduh .TXT</span>
+                <span class="menu-hint">Polos</span>
+              </button>
+              <button type="button" role="menuitem" data-export="txt-ts">
+                <span>Unduh .TXT + Timestamp</span>
+                <span class="menu-hint">Catatan</span>
+              </button>
+              <button type="button" role="menuitem" data-export="srt">
+                <span>Unduh .SRT</span>
+                <span class="menu-hint">Subtitle</span>
+              </button>
+              <button type="button" role="menuitem" data-export="vtt">
+                <span>Unduh .VTT</span>
+                <span class="menu-hint">WebVTT</span>
+              </button>
+              <button type="button" role="menuitem" data-export="json">
+                <span>Unduh .JSON</span>
+                <span class="menu-hint">Data</span>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" id="clearTranscriptBtn" class="icon-btn icon-btn--xs" title="Bersihkan editor" aria-label="Bersihkan transkrip" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Transcript Body -->
+      <div class="studio__body" id="studioBody">
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState">
+          <div class="empty-state__graphic" aria-hidden="true">
+            <span style="height:18px"></span>
+            <span style="height:34px"></span>
+            <span style="height:48px"></span>
+            <span style="height:28px"></span>
+            <span style="height:42px"></span>
+            <span style="height:22px"></span>
+            <span style="height:14px"></span>
+          </div>
+          <h1 class="empty-state__title">Siap mengubah suara menjadi teks</h1>
+          <p class="empty-state__desc">
+            Unggah file audio/video, rekam langsung lewat mikrofon, atau aktifkan dikte real-time. Klik timestamp nanti untuk melompat ke detik audio yang tepat.
+          </p>
+          <div class="empty-state__chips">
+            <span class="info-chip">Peta bab &amp; topik Gemini</span>
+            <span class="info-chip">Pelacak pembicara &amp; poin penting</span>
+            <span class="info-chip">Tanya-jawab isi audio</span>
+            <span class="info-chip">Ekspor Laporan / SRT / TXT</span>
+          </div>
+        </div>
+
+        <!-- Audio Content Tracker View (Lacak Isi) -->
+        <div class="tracker-view hidden" id="trackerView">
+          <!-- Upgrade Banner when transcript came from Local Whisper / Live Dictation -->
+          <div id="trackerUpgradeBanner" class="tracker-upgrade hidden">
+            <div class="tracker-upgrade__text">
+              <strong>Ingin ringkasan pintar, peta bab topik, poin penting &amp; tanya-jawab AI?</strong>
+              <span>Gunakan Google Gemini AI untuk melacak seluruh isi transkrip ini secara mendalam tanpa unggah ulang audio.</span>
+            </div>
+            <button type="button" id="enrichWithGeminiBtn" class="btn btn--primary btn--sm">
+              Analisis dengan Gemini
+            </button>
+          </div>
+
+          <!-- Executive Summary Card -->
+          <article class="tracker-card tracker-card--summary" id="trackerSummaryCard">
+            <div class="tracker-card__head">
+              <div class="tracker-card__title-group">
+                <h3 class="tracker-card__title">Ringkasan Isi Audio</h3>
+                <span id="trackerToneBadge" class="mini-pill hidden"></span>
+                <span id="trackerSourceBadge" class="mini-pill mini-pill--gpu">Gemini AI</span>
+              </div>
+              <button type="button" id="copySummaryBtn" class="text-btn">Salin ringkasan</button>
+            </div>
+            <p id="trackerSummaryText" class="tracker-summary-text"></p>
+          </article>
+
+          <!-- Chapters + Key Points / Action Items -->
+          <div class="tracker-grid">
+            <article class="tracker-card">
+              <div class="tracker-card__head">
+                <h3 class="tracker-card__title">Peta Bab &amp; Alur Waktu</h3>
+                <span class="field-hint">Klik bab untuk memutar detiknya</span>
+              </div>
+              <div id="trackerChaptersList" class="chapter-cards"></div>
+            </article>
+
+            <div class="tracker-stack">
+              <article class="tracker-card" id="trackerKeyPointsCard">
+                <div class="tracker-card__head">
+                  <h3 class="tracker-card__title">Poin-Poin Penting</h3>
+                </div>
+                <div id="trackerKeyPointsList" class="keypoint-list"></div>
+              </article>
+
+              <article class="tracker-card hidden" id="trackerActionsCard">
+                <div class="tracker-card__head">
+                  <h3 class="tracker-card__title">Tindak Lanjut &amp; Keputusan</h3>
+                </div>
+                <div id="trackerActionsList" class="action-list"></div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Speakers + Keywords -->
+          <div class="tracker-grid">
+            <article class="tracker-card">
+              <div class="tracker-card__head">
+                <h3 class="tracker-card__title">Pelacak Pembicara</h3>
+                <span class="field-hint">Klik untuk filter ucapan</span>
+              </div>
+              <div id="trackerSpeakersList" class="speaker-bars"></div>
+            </article>
+
+            <article class="tracker-card">
+              <div class="tracker-card__head">
+                <h3 class="tracker-card__title">Kata Kunci, Nama &amp; Angka</h3>
+                <span class="field-hint">Klik untuk cari di teks</span>
+              </div>
+              <div id="trackerKeywordsList" class="keyword-chips"></div>
+            </article>
+          </div>
+
+          <!-- Interactive Ask Gemini Q&A about Audio -->
+          <article class="tracker-card tracker-card--qa" id="trackerQaCard">
+            <div class="tracker-card__head">
+              <div>
+                <h3 class="tracker-card__title">Tanya Isi Audio ke Gemini</h3>
+                <p class="field-hint">Tanyakan bagian tertentu — klik tombol waktu di jawaban untuk langsung mendengarkan buktinya.</p>
+              </div>
+              <button type="button" id="clearQaBtn" class="text-btn hidden">Bersihkan chat</button>
+            </div>
+
+            <div class="qa-suggestions" id="qaSuggestions">
+              <button type="button" class="qa-chip" data-q="Apa kesimpulan paling penting dari rekaman ini?">Kesimpulan utama</button>
+              <button type="button" class="qa-chip" data-q="Sebutkan semua angka, waktu, harga, atau nama penting yang diucapkan beserta detiknya.">Angka &amp; nama penting</button>
+              <button type="button" class="qa-chip" data-q="Apakah ada tugas, janji, atau tindak lanjut yang harus dilakukan?">Daftar tugas</button>
+              <button type="button" class="qa-chip" data-q="Jelaskan isi rekaman ini dengan bahasa paling sederhana poin demi poin.">Penjelasan super simpel</button>
+            </div>
+
+            <div id="qaMessages" class="qa-messages hidden"></div>
+
+            <form id="qaForm" class="qa-form">
+              <input
+                type="text"
+                id="qaInput"
+                class="input"
+                placeholder="Contoh: Di menit berapa membahas harga atau kesimpulan?"
+                autocomplete="off"
+              />
+              <button type="submit" id="qaSendBtn" class="btn btn--primary btn--sm">Tanya</button>
+            </form>
+          </article>
+        </div>
+
+        <!-- Speaker Filter Bar for Segments View -->
+        <div id="speakerFilterBar" class="speaker-filter-bar hidden" aria-label="Filter pembicara"></div>
+
+        <!-- Segments List View -->
+        <div class="segments-list hidden" id="segmentsList"></div>
+
+        <!-- Full Paragraph Editable View -->
+        <div class="paragraph-view hidden" id="paragraphView">
+          <textarea
+            id="paragraphEditor"
+            class="paragraph-editor"
+            placeholder="Teks transkrip lengkap akan muncul di sini…"
+            aria-label="Editor paragraf lengkap"
+          ></textarea>
+          <p class="field-hint">Perubahan di mode paragraf tidak mengubah timestamp segmen individual. Gunakan mode <strong>Segmen</strong> untuk mengedit baris dengan timestamp.</p>
+        </div>
+      </div>
+
+      <!-- Stats Footer -->
+      <footer class="studio__footer">
+        <div class="stats">
+          <span><strong id="statWords" class="mono">0</strong> kata</span>
+          <span class="stats__sep">·</span>
+          <span><strong id="statChars" class="mono">0</strong> karakter</span>
+          <span class="stats__sep">·</span>
+          <span><strong id="statSegments" class="mono">0</strong> segmen</span>
+          <span class="stats__sep">·</span>
+          <span id="statReadTime">0 mnt baca</span>
+        </div>
+        <div class="studio__footer-right">
+          <button type="button" id="addSegmentBtn" class="text-btn hidden">+ Tambah segmen</button>
+          <button type="button" id="saveHistoryBtn" class="text-btn" disabled>Simpan ke riwayat</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- History Drawer -->
+  <div class="drawer-backdrop hidden" id="historyBackdrop"></div>
+  <aside class="drawer hidden" id="historyDrawer" aria-label="Riwayat transkrip">
+    <div class="drawer__head">
+      <h2>Riwayat Transkrip</h2>
+      <div class="drawer__head-actions">
+        <button type="button" id="clearAllHistoryBtn" class="text-btn text-btn--danger">Hapus semua</button>
+        <button type="button" id="closeHistoryBtn" class="icon-btn icon-btn--xs" aria-label="Tutup riwayat">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="drawer__body" id="historyList"></div>
+  </aside>
+
+  <!-- Share Online / External Server Modal -->
+  <div class="modal-backdrop hidden" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal modal--wide">
+      <div class="modal__head">
+        <h2 id="shareModalTitle">Akses Server Eksternal (Bagikan ke Orang Lain)</h2>
+        <button type="button" id="closeShareBtn" class="icon-btn icon-btn--xs" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="share-modal__body">
+        <div id="livePublicUrlBox" class="share-live-box hidden">
+          <div class="share-live-box__head">
+            <span class="badge"><span class="badge__dot"></span>Server Publik Aktif</span>
+            <span class="field-hint">Siapa pun di HP atau laptop lain bisa membuka link ini:</span>
+          </div>
+          <div class="input-with-btn">
+            <input type="text" id="publicUrlInput" class="input mono" readonly />
+            <button type="button" id="copyPublicUrlBtn" class="btn btn--primary btn--sm">Salin Link</button>
+          </div>
+        </div>
+
+        <div class="share-option">
+          <h3 class="share-option__title">Cara 1 — Langsung Online Sekarang (Tanpa Daftar Akun)</h3>
+          <p class="share-option__desc">
+            Klik dua kali file <strong><code>bagikan-online.bat</code></strong> di folder proyek. Aplikasi otomatis membuat link publik resmi <code>https://....trycloudflare.com</code> (aman dengan HTTPS agar mikrofon orang lain berfungsi) dan langsung menyalin linknya untuk dikirim ke WhatsApp.
+          </p>
+        </div>
+
+        <div class="share-option">
+          <h3 class="share-option__title">Cara 2 — Online 24 Jam Permanen Gratis (Tetap Hidup Walau Laptop Mati)</h3>
+          <ol class="help-box__steps">
+            <li>Buka <a href="https://app.netlify.com/drop" target="_blank" rel="noopener noreferrer">app.netlify.com/drop</a> (atau Cloudflare Pages) di browser.</li>
+            <li>Seret &amp; lepas file <strong><code>suarateks-siap-upload.zip</code></strong> yang sudah disiapkan di folder proyek ke halaman tersebut.</li>
+            <li>Dalam 10 detik kamu langsung dapat alamat website permanen (<code>https://....netlify.app</code>)!</li>
+          </ol>
+          <p class="field-hint">Aman: API Key Gemini pribadimu hanya tersimpan di browsermu sendiri dan tidak ikut terbawa ke orang lain.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="modal-backdrop hidden" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+    <div class="modal">
+      <div class="modal__head">
+        <h2 id="shortcutsTitle">Pintasan Keyboard</h2>
+        <button type="button" id="closeShortcutsBtn" class="icon-btn icon-btn--xs" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="shortcut-list">
+        <div class="shortcut-row"><span>Putar / jeda audio</span><kbd>Space</kbd></div>
+        <div class="shortcut-row"><span>Mundur 5 detik</span><kbd>←</kbd></div>
+        <div class="shortcut-row"><span>Maju 5 detik</span><kbd>→</kbd></div>
+        <div class="shortcut-row"><span>Cari di transkrip</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span></div>
+        <div class="shortcut-row"><span>Simpan ke riwayat</span><span><kbd>Ctrl</kbd> + <kbd>S</kbd></span></div>
+        <div class="shortcut-row"><span>Tutup panel / modal</span><kbd>Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-wrap" id="toastWrap" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
